@@ -720,7 +720,6 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
 .email-col { font-family:'Cascadia Code','Fira Code',monospace; font-size:.9rem; }
 .quota-badge { font-size:.73rem; }
 .row-checked { opacity:.45; }
-.row-checked .email-col { text-decoration:line-through; }
 .check-done { width:1.1rem; height:1.1rem; cursor:pointer; accent-color:var(--brand); }
 .copy-icon { opacity:.45; transition:opacity .15s; cursor:pointer; }
 .copy-icon:hover { opacity:1; }
