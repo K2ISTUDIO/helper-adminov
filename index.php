@@ -443,6 +443,9 @@ function get_db(): PDO
     if (!in_array('prestation', $cols)) {
         $db->exec("ALTER TABLE contacts ADD COLUMN prestation TEXT DEFAULT ''");
     }
+    if (!in_array('created_at', $cols)) {
+        $db->exec("ALTER TABLE contacts ADD COLUMN created_at TEXT DEFAULT ''");
+    }
     return $db;
 }
 
@@ -459,12 +462,25 @@ function load_contacts(): array
 function save_contact(string $email, array $d): string
 {
     try {
-        get_db()->prepare("INSERT OR REPLACE INTO contacts
-            (email,nom,prenom,naissance,adresse,pays,telephone,rib,bic,prestation,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-        ->execute([$email, $d['nom'] ?? '', $d['prenom'] ?? '', $d['naissance'] ?? '',
-                   $d['adresse'] ?? '', $d['pays'] ?? '', $d['telephone'] ?? '',
-                   $d['rib'] ?? '', $d['bic'] ?? '', $d['prestation'] ?? '', date('Y-m-d H:i:s')]);
+        $now = date('Y-m-d H:i:s');
+        get_db()->prepare("
+            INSERT INTO contacts
+                (email,nom,prenom,naissance,adresse,pays,telephone,rib,bic,prestation,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(email) DO UPDATE SET
+                nom        = excluded.nom,
+                prenom     = excluded.prenom,
+                naissance  = excluded.naissance,
+                adresse    = excluded.adresse,
+                pays       = excluded.pays,
+                telephone  = excluded.telephone,
+                rib        = excluded.rib,
+                bic        = excluded.bic,
+                prestation = excluded.prestation,
+                updated_at = excluded.updated_at
+        ")->execute([$email, $d['nom'] ?? '', $d['prenom'] ?? '', $d['naissance'] ?? '',
+                     $d['adresse'] ?? '', $d['pays'] ?? '', $d['telephone'] ?? '',
+                     $d['rib'] ?? '', $d['bic'] ?? '', $d['prestation'] ?? '', $now, $now]);
         return '';
     } catch (Exception $e) {
         return $e->getMessage();
@@ -620,6 +636,20 @@ if ($authenticated) {
     }
 
     $contacts = load_contacts();
+
+    // Trier les comptes par ordre de création (created_at ASC), inconnus en dernier par alpha
+    usort($accounts, function($a, $b) use ($contacts) {
+        $fa = ($v = $a['mailUser'] ?? $a['email'] ?? $a['login'] ?? $a['username'] ?? '')
+              && strpos($v, '@') === false ? $v . '@' . MAIL_DOMAIN : $v;
+        $fb = ($v = $b['mailUser'] ?? $b['email'] ?? $b['login'] ?? $b['username'] ?? '')
+              && strpos($v, '@') === false ? $v . '@' . MAIL_DOMAIN : $v;
+        $ca = $contacts[$fa]['created_at'] ?? '';
+        $cb = $contacts[$fb]['created_at'] ?? '';
+        if ($ca && $cb) return strcmp($ca, $cb);
+        if ($ca) return -1;
+        if ($cb) return 1;
+        return strcmp($fa, $fb);
+    });
 }
 
 // ─── Génération mot de passe fort ─────────────────────────
