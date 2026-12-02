@@ -957,7 +957,7 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
               <thead class="table-light">
                 <tr>
                   <th>Adresse</th>
-                  <th>Quota</th>
+                  <th>Rajouté le</th>
                   <th>Utilisé</th>
                   <th class="text-center" style="width:130px;">Actions</th>
                 </tr>
@@ -988,7 +988,11 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
                        data-copy-val="<?= htmlspecialchars($full_email) ?>"
                        title="Copier"></i>
                   </td>
-                  <td><?= $quota_label ?></td>
+                  <td class="text-muted" style="font-size:.82rem;white-space:nowrap;">
+                    <?= !empty($contact['created_at'])
+                        ? htmlspecialchars(date('d/m/Y', strtotime($contact['created_at'])))
+                        : '—' ?>
+                  </td>
                   <td class="text-muted">
                     <?= $used_val !== null ? htmlspecialchars(round((float)$used_val, 1)) . ' Mo' : '—' ?>
                   </td>
