@@ -446,6 +446,9 @@ function get_db(): PDO
     if (!in_array('created_at', $cols)) {
         $db->exec("ALTER TABLE contacts ADD COLUMN created_at TEXT DEFAULT ''");
     }
+    if (!in_array('checked', $cols)) {
+        $db->exec("ALTER TABLE contacts ADD COLUMN checked INTEGER DEFAULT 0");
+    }
     // Backfill created_at depuis updated_at pour les contacts existants
     $db->exec("UPDATE contacts SET created_at = updated_at WHERE created_at = '' AND updated_at != ''"
     );
@@ -587,6 +590,23 @@ if ($authenticated) {
         }
     }
 
+    // ── Cocher / décocher un bénéficiaire (AJAX) ──────────
+    if ($action === 'toggle_checked') {
+        $temail   = trim($_POST['email']   ?? '');
+        $tchecked = (int)(($_POST['checked'] ?? '0') === '1');
+        if ($temail) {
+            $now = date('Y-m-d H:i:s');
+            get_db()->prepare("
+                INSERT INTO contacts (email, checked, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(email) DO UPDATE SET checked = excluded.checked
+            ")->execute([$temail, $tchecked, $now, $now]);
+        }
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
     // ── Sauvegarder une fiche contact ─────────────────────
     if ($action === 'save_contact') {
         $cemail = trim($_POST['c_email'] ?? '');
@@ -699,6 +719,9 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
 .table td { vertical-align:middle; }
 .email-col { font-family:'Cascadia Code','Fira Code',monospace; font-size:.9rem; }
 .quota-badge { font-size:.73rem; }
+.row-checked { opacity:.45; }
+.row-checked .email-col { text-decoration:line-through; }
+.check-done { width:1.1rem; height:1.1rem; cursor:pointer; accent-color:var(--brand); }
 .copy-icon { opacity:.45; transition:opacity .15s; cursor:pointer; }
 .copy-icon:hover { opacity:1; }
 .empty-state { padding:3rem 1rem; text-align:center; color:#9ca3af; }
@@ -959,6 +982,7 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
             <table class="table table-hover mb-0" id="email-table">
               <thead class="table-light">
                 <tr>
+                  <th style="width:38px;"></th>
                   <th>Adresse</th>
                   <th>Rajouté le</th>
                   <th>Utilisé</th>
@@ -979,7 +1003,13 @@ body { background:var(--surface); font-family:'Segoe UI',system-ui,sans-serif; m
                     $has_contact = !empty($contact['nom']) || !empty($contact['prenom']);
                     $c_json      = htmlspecialchars(json_encode($contact + ['email' => $full_email]), ENT_QUOTES);
                 ?>
-                <tr class="email-row" data-email="<?= htmlspecialchars(strtolower($full_email)) ?>">
+                <tr class="email-row<?= !empty($contact['checked']) ? ' row-checked' : '' ?>" data-email="<?= htmlspecialchars(strtolower($full_email)) ?>">
+                  <td class="text-center align-middle" style="padding:0 8px;">
+                    <input type="checkbox" class="check-done form-check-input"
+                           data-email="<?= htmlspecialchars($full_email, ENT_QUOTES) ?>"
+                           <?= !empty($contact['checked']) ? 'checked' : '' ?>
+                           title="Marquer comme traité">
+                  </td>
                   <td class="email-col">
                     <?php if ($has_contact): ?>
                     <div class="fw-semibold" style="font-size:.82rem;color:#374151;">
@@ -1517,6 +1547,26 @@ function confirmDelete(prefix, fullEmail) {
   document.getElementById('del-display').textContent = fullEmail;
   new bootstrap.Modal(document.getElementById('deleteModal')).show();
 }
+
+// ── Coches "traité" ────────────────────────────────────────
+document.querySelectorAll('.check-done').forEach(cb => {
+  cb.addEventListener('change', function () {
+    const email   = this.dataset.email;
+    const checked = this.checked ? '1' : '0';
+    const row     = this.closest('tr');
+    fetch('', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'action=toggle_checked&email=' + encodeURIComponent(email) + '&checked=' + checked
+    }).then(r => r.json()).then(d => {
+      if (d.ok) {
+        row.classList.toggle('row-checked', this.checked);
+      } else {
+        this.checked = !this.checked; // rollback
+      }
+    }).catch(() => { this.checked = !this.checked; });
+  });
+});
 
 // ── Pagination + Recherche ─────────────────────────────────
 (function () {
