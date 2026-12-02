@@ -446,6 +446,9 @@ function get_db(): PDO
     if (!in_array('created_at', $cols)) {
         $db->exec("ALTER TABLE contacts ADD COLUMN created_at TEXT DEFAULT ''");
     }
+    // Backfill created_at depuis updated_at pour les contacts existants
+    $db->exec("UPDATE contacts SET created_at = updated_at WHERE created_at = '' AND updated_at != ''"
+    );
     return $db;
 }
 
